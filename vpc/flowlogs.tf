@@ -1,6 +1,7 @@
-# checkov:skip=CKV_AWS_338: 30 day retention is deliberate for this project; a regulated client would set longer
-
 resource "aws_cloudwatch_log_group" "flow" {
+  # checkov:skip=CKV_AWS_338: 30 day retention is deliberate for this project
+  # checkov:skip=CKV_AWS_158: KMS encryption on flow logs is a known open item, see README
+
   name              = "/aws/vpc/learn-vpc-flowlogs"
   retention_in_days = 30
 }

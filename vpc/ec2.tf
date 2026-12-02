@@ -27,10 +27,11 @@ resource "aws_vpc_security_group_egress_rule" "https_out" {
   description       = "HTTPS to AWS APIs"
 }
 
-# checkov:skip=CKV_AWS_135: t3 instances are EBS-optimized by default and cannot be disabled
-# checkov:skip=CKV_AWS_126: detailed monitoring not needed for a non-production learning instance
 
 resource "aws_instance" "app" {
+  # checkov:skip=CKV_AWS_135: t3 instances are EBS-optimized by default and cannot be disabled
+  # checkov:skip=CKV_AWS_126: detailed monitoring not needed for a non-production learning instance
+
   ami                    = data.aws_ami.al2023.id
   instance_type          = "t3.micro"
   subnet_id              = aws_subnet.private_1a.id

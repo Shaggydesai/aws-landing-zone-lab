@@ -1,0 +1,51 @@
+name: Terraform
+
+on:
+  pull_request:
+    paths: [ 'vpc/**', '.github/workflows/**' ]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./vpc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+
+      - name: Format check
+        run: terraform fmt -check -recursive
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::331970435482:role/github-actions-terraform
+          aws-region: ap-south-1
+
+      - name: Who am I
+        run: aws sts get-caller-identity
+
+      - name: Init
+        run: terraform init
+
+      - name: Validate
+        run: terraform validate
+
+      - name: Checkov
+        uses: bridgecrewio/checkov-action@master
+        with:
+          directory: vpc/
+          quiet: true
+          soft_fail: false
+
+      - name: Plan
+        run: terraform plan -no-color
