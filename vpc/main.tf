@@ -53,3 +53,11 @@ resource "aws_subnet" "private_1a" {
     Name = "learn-private-1a"
   }
 }
+
+resource "aws_default_security_group" "main" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "learn-vpc-default-DO-NOT-USE"
+  }
+}
