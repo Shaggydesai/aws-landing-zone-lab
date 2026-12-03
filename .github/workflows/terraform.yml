@@ -3,15 +3,20 @@ name: Terraform
 on:
   pull_request:
     paths: [ 'vpc/**', '.github/workflows/**' ]
-  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths: [ 'vpc/**', '.github/workflows/**' ]
 
 permissions:
   id-token: write
   contents: read
-  pull-requests: write
+
+concurrency:
+  group: terraform-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  validate:
+  plan:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -22,13 +27,14 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.17.2
+          terraform_wrapper: false
 
       - name: Format check
         run: terraform fmt -check -recursive
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::331970435482:role/github-actions-terraform
+          role-to-assume: arn:aws:iam::331970435482:role/github-actions-terraform-plan
           aws-region: ap-south-1
 
       - name: Who am I
@@ -48,5 +54,45 @@ jobs:
           soft_fail: false
 
       - name: Plan
-        run: terraform plan -no-color
-      
+        run: terraform plan -out=tfplan -no-color
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: vpc/tfplan
+          retention-days: 5
+
+  apply:
+    needs: plan
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: ./vpc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::331970435482:role/github-actions-terraform-apply
+          aws-region: ap-south-1
+
+      - name: Who am I
+        run: aws sts get-caller-identity
+
+      - name: Init
+        run: terraform init
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: vpc/
+
+      - name: Apply
+        run: terraform apply -no-color tfplan

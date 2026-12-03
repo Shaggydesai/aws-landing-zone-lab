@@ -1,10 +1,6 @@
-# The sub claim includes immutable owner and repository IDs (owner@123/repo@456).
-# Get the exact value by decoding the token in a workflow run; the name-only
-# form shown in most documentation does not match.
-variable "github_subject" {
-  description = "GitHub OIDC subject prefix including immutable IDs"
-  type        = string
-  default     = "repo:Shaggydesai@144881523/aws-landing-zone-lab@1480781608"
+locals {
+  repo_subject = "repo:Shaggydesai@144881523/aws-landing-zone-lab@1480781608"
+  state_bucket = "tfstate-331970435482-apsouth1"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -13,7 +9,9 @@ resource "aws_iam_openid_connect_provider" "github" {
   thumbprint_list = ["6938fd4d98bab03faadb97b34396831e3780aea1"]
 }
 
-data "aws_iam_policy_document" "github_assume" {
+# ---------- Plan role: read-only, pull requests and main ----------
+
+data "aws_iam_policy_document" "plan_assume" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
 
@@ -29,24 +27,83 @@ data "aws_iam_policy_document" "github_assume" {
     }
 
     condition {
-      test     = "StringLike"
+      test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["${var.github_subject}:*"]
+      values = [
+        "${local.repo_subject}:pull_request",
+        "${local.repo_subject}:ref:refs/heads/main",
+      ]
     }
   }
 }
 
-resource "aws_iam_role" "github_actions" {
-  name               = "github-actions-terraform"
-  assume_role_policy = data.aws_iam_policy_document.github_assume.json
+resource "aws_iam_role" "plan" {
+  name               = "github-actions-terraform-plan"
+  assume_role_policy = data.aws_iam_policy_document.plan_assume.json
 }
 
-resource "aws_iam_role_policy_attachment" "github_admin" {
-  # checkov:skip=CKV_AWS_274: deliberately broad for a learning project, see README
-  role       = aws_iam_role.github_actions.name
+resource "aws_iam_role_policy_attachment" "plan_readonly" {
+  role       = aws_iam_role.plan.name
+  policy_arn = "arn:aws:iam::aws:policy/ReadOnlyAccess"
+}
+
+data "aws_iam_policy_document" "plan_state" {
+  statement {
+    actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
+    resources = ["arn:aws:s3:::${local.state_bucket}/*"]
+  }
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::${local.state_bucket}"]
+  }
+}
+
+resource "aws_iam_role_policy" "plan_state" {
+  name   = "terraform-state-access"
+  role   = aws_iam_role.plan.id
+  policy = data.aws_iam_policy_document.plan_state.json
+}
+
+# ---------- Apply role: admin, production environment only ----------
+
+data "aws_iam_policy_document" "apply_assume" {
+  statement {
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [aws_iam_openid_connect_provider.github.arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:sub"
+      values   = ["${local.repo_subject}:environment:production"]
+    }
+  }
+}
+
+resource "aws_iam_role" "apply" {
+  name               = "github-actions-terraform-apply"
+  assume_role_policy = data.aws_iam_policy_document.apply_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "apply_admin" {
+  # checkov:skip=CKV_AWS_274: broad for a learning project, see README
+  role       = aws_iam_role.apply.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
 
-output "role_arn" {
-  value = aws_iam_role.github_actions.arn
+output "plan_role_arn" {
+  value = aws_iam_role.plan.arn
+}
+
+output "apply_role_arn" {
+  value = aws_iam_role.apply.arn
 }
