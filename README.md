@@ -35,3 +35,11 @@ address.
 - Flow log group is not KMS-encrypted (CKV_AWS_158, suppressed). A
   regulated workload would use a customer-managed key.
 - Single AZ. Production would span at least two.
+
+## Note on OIDC
+
+The IAM trust policy matches GitHub's `sub` claim including immutable
+owner and repository IDs (`owner@123/repo@456`). The name-only form shown
+in most AWS and GitHub documentation does not match repositories with
+immutable OIDC claims enabled. Confirmed by decoding the token in a
+workflow run rather than assuming.

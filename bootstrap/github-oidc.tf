@@ -1,11 +1,10 @@
-variable "github_owner" {
-  type    = string
-  default = "Shaggydesai"
-}
-
-variable "github_repo" {
-  type    = string
-  default = "aws-landing-zone-lab"
+# The sub claim includes immutable owner and repository IDs (owner@123/repo@456).
+# Get the exact value by decoding the token in a workflow run; the name-only
+# form shown in most documentation does not match.
+variable "github_subject" {
+  description = "GitHub OIDC subject prefix including immutable IDs"
+  type        = string
+  default     = "repo:Shaggydesai@144881523/aws-landing-zone-lab@1480781608"
 }
 
 resource "aws_iam_openid_connect_provider" "github" {
@@ -32,7 +31,7 @@ data "aws_iam_policy_document" "github_assume" {
     condition {
       test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_owner}/${var.github_repo}:*"]
+      values   = ["${var.github_subject}:*"]
     }
   }
 }
@@ -42,8 +41,8 @@ resource "aws_iam_role" "github_actions" {
   assume_role_policy = data.aws_iam_policy_document.github_assume.json
 }
 
-# checkov:skip=CKV_AWS_274: deliberately broad for a learning project - see README
 resource "aws_iam_role_policy_attachment" "github_admin" {
+  # checkov:skip=CKV_AWS_274: deliberately broad for a learning project, see README
   role       = aws_iam_role.github_actions.name
   policy_arn = "arn:aws:iam::aws:policy/AdministratorAccess"
 }
