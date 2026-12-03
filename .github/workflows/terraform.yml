@@ -1,6 +1,9 @@
 name: Terraform
 
 on:
+  # Only the vpc stack and the workflow itself are pipeline-managed.
+  # bootstrap/ creates the roles this pipeline assumes, so it is applied
+  # manually with admin credentials and deliberately excluded here.
   pull_request:
     paths: [ 'vpc/**', '.github/workflows/**' ]
   push:
