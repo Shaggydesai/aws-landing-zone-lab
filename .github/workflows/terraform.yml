@@ -6,6 +6,16 @@ on:
   push:
     branches: [ main ]
     paths: [ 'vpc/**', '.github/workflows/**' ]
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to run'
+        required: true
+        default: 'plan'
+        type: choice
+        options:
+          - plan
+          - destroy
 
 permissions:
   id-token: write
@@ -17,6 +27,7 @@ concurrency:
 
 jobs:
   plan:
+    if: github.event_name != 'workflow_dispatch' || inputs.action == 'plan'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -96,3 +107,32 @@ jobs:
 
       - name: Apply
         run: terraform apply -no-color tfplan
+
+  destroy:
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'destroy'
+    runs-on: ubuntu-latest
+    environment: production
+    defaults:
+      run:
+        working-directory: ./vpc
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::331970435482:role/github-actions-terraform-apply
+          aws-region: ap-south-1
+
+      - name: Who am I
+        run: aws sts get-caller-identity
+
+      - name: Init
+        run: terraform init
+
+      - name: Destroy
+        run: terraform destroy -auto-approve -no-color
